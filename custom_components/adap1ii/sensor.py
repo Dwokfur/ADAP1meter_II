@@ -145,7 +145,7 @@ class Ada12Sensor(CoordinatorEntity, SensorEntity):
             naive_local = datetime.strptime(m.group(1), "%y%m%d%H%M%S")
         except ValueError:
             return None
-        return naive_local.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE)
+        return dt_util.as_local(naive_local)
 
     @property
     def native_value(self):

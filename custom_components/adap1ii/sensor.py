@@ -9,6 +9,7 @@ from homeassistant.helpers.update_coordinator import (
     UpdateFailed,
 )
 
+from .const import DOMAIN
 from .product_config import get_product_sensors, get_product_name
 
 from homeassistant.components.sensor import SensorEntity, SensorStateClass, SensorDeviceClass
@@ -31,7 +32,8 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
         port = config_data.get("port", 8989)
         url = f"http://{host}:{port}/json"
     
-    device_id = f"ada_p1_meter_{url}_{product_type}"
+    stable_base_id = config_entry.entry_id
+    device_id = f"ada_p1_meter_{stable_base_id}_{product_type}"
 
     product_sensors = get_product_sensors(product_type)
     product_name = get_product_name(product_type)
@@ -57,7 +59,7 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
 
     sensors = []
     for sensor_key, sensor_config in product_sensors.items():
-        unique_id = f"{url}_{product_type}_{sensor_key}"
+        unique_id = f"{stable_base_id}_{product_type}_{sensor_key}"
         sensors.append(
             Ada12Sensor(
                 coordinator=coordinator,
@@ -115,7 +117,7 @@ class Ada12Sensor(CoordinatorEntity, SensorEntity):
     @property
     def device_info(self):
         return {
-            "identifiers": {(self._device_id,)},  
+            "identifiers": {(DOMAIN, self._device_id)},
             "name": f"{self._prefix} {self._product_type}",
             "manufacturer": "ADA",
             "model": self._product_type,
@@ -131,4 +133,3 @@ class Ada12Sensor(CoordinatorEntity, SensorEntity):
     @property
     def extra_state_attributes(self):
         return self._extra_attrs
-

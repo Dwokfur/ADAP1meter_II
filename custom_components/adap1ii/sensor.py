@@ -1,14 +1,18 @@
 import logging
+import re
 import aiohttp
 import async_timeout
-from datetime import timedelta
+from datetime import datetime, timedelta
 
+from homeassistant.const import EntityCategory
 from homeassistant.helpers.update_coordinator import (
     CoordinatorEntity,
     DataUpdateCoordinator,
     UpdateFailed,
 )
+from homeassistant.util import dt as dt_util
 
+from .const import DOMAIN
 from .product_config import get_product_sensors, get_product_name
 
 from homeassistant.components.sensor import SensorEntity, SensorStateClass, SensorDeviceClass
@@ -31,7 +35,8 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
         port = config_data.get("port", 8989)
         url = f"http://{host}:{port}/json"
     
-    device_id = f"ada_p1_meter_{url}_{product_type}"
+    entry_id = config_entry.entry_id
+    device_id = f"ada_p1_meter_{entry_id}_{product_type}"
 
     product_sensors = get_product_sensors(product_type)
     product_name = get_product_name(product_type)
@@ -57,7 +62,7 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
 
     sensors = []
     for sensor_key, sensor_config in product_sensors.items():
-        unique_id = f"{url}_{product_type}_{sensor_key}"
+        unique_id = f"{entry_id}_{product_type}_{sensor_key}"
         sensors.append(
             Ada12Sensor(
                 coordinator=coordinator,
@@ -104,6 +109,14 @@ class Ada12Sensor(CoordinatorEntity, SensorEntity):
         elif sensor_config.get("unit"):
             self._attr_native_unit_of_measurement = sensor_config["unit"]
 
+        # Timestamp sensor: HA will display as a proper timestamp
+        if sensor_key == "timestamp":
+            self._attr_device_class = SensorDeviceClass.TIMESTAMP
+
+        # Serial number is informational; mark as diagnostic to avoid chart clutter
+        if sensor_key == "meter_serial_number":
+            self._attr_entity_category = EntityCategory.DIAGNOSTIC
+
     @property
     def name(self):
         return self._name
@@ -115,20 +128,35 @@ class Ada12Sensor(CoordinatorEntity, SensorEntity):
     @property
     def device_info(self):
         return {
-            "identifiers": {(self._device_id,)},  
+            "identifiers": {(DOMAIN, self._device_id)},
             "name": f"{self._prefix} {self._product_type}",
             "manufacturer": "ADA",
             "model": self._product_type,
-        }      
-            
+        }
+
+    def _parse_device_timestamp(self, value: str):
+        """Parse device timestamp like 'YYMMDDHHmmssW' as local time and return aware datetime."""
+        if not isinstance(value, str):
+            return None
+        m = re.match(r"^(\d{12})", value)
+        if not m:
+            return None
+        try:
+            naive_local = datetime.strptime(m.group(1), "%y%m%d%H%M%S")
+        except ValueError:
+            return None
+        return dt_util.as_local(naive_local)
+
     @property
     def native_value(self):
         data = self.coordinator.data or {}
         if self._sensor_key not in data:
             return None
-        return data[self._sensor_key]
+        raw = data[self._sensor_key]
+        if self._sensor_key == "timestamp":
+            return self._parse_device_timestamp(raw)
+        return raw
 
     @property
     def extra_state_attributes(self):
         return self._extra_attrs
-

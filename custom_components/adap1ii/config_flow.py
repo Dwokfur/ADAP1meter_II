@@ -5,9 +5,9 @@ import logging
 import aiohttp
 import async_timeout
 
+from .const import DOMAIN
 from .product_config import get_product_list, get_product_name, get_product_sensors, PRODUCT_CONFIGS
 
-DOMAIN = "adap1ii"
 _LOGGER = logging.getLogger(__name__)
 
 
